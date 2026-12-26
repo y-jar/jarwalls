@@ -48,7 +48,7 @@ impl Settings {
     pub fn default_download_dir() -> PathBuf {
         directories::UserDirs::new()
             .and_then(|u| u.download_dir().map(|p| p.to_path_buf()))
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
+            .or_else(|| home_dir().map(|h| h.join("Downloads")))
             .unwrap_or_else(|| PathBuf::from("Downloads"))
     }
 
@@ -103,15 +103,20 @@ impl Settings {
     }
 }
 
+/// The user's home directory on every platform (`$HOME` on Unix,
+/// the profile folder on Windows).
+fn home_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf())
+}
+
 pub fn normalize_dir(input: &str) -> Result<PathBuf, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return Err("directory is empty".to_string());
     }
     let expanded = if trimmed == "~" || trimmed.starts_with("~/") {
-        let home =
-            std::env::var_os("HOME").ok_or_else(|| "cannot resolve home directory".to_string())?;
-        PathBuf::from(home).join(&trimmed[2..])
+        let home = home_dir().ok_or_else(|| "cannot resolve home directory".to_string())?;
+        home.join(&trimmed[2..])
     } else {
         PathBuf::from(trimmed)
     };
@@ -185,9 +190,9 @@ mod tests {
 
     #[test]
     fn normalize_expands_home() {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/test".to_string());
+        let home = home_dir().expect("a home directory is available");
         let path = normalize_dir("~/Pictures").unwrap();
-        assert_eq!(path, PathBuf::from(home).join("Pictures"));
+        assert_eq!(path, home.join("Pictures"));
         assert!(path.is_absolute());
     }
 

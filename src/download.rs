@@ -208,8 +208,8 @@ fn network_stream(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as IoWrite;
-    use std::net::TcpListener;
+    use std::io::{BufRead, BufReader, Write as IoWrite};
+    use std::net::{Shutdown, TcpListener};
     use std::path::Path;
     use std::sync::atomic::AtomicBool;
     use std::thread;
@@ -223,11 +223,27 @@ mod tests {
         thread::spawn(move || {
             for _ in 0..connections {
                 let (mut stream, _) = listener.accept().unwrap();
+                // Read the whole request head before answering. Replying and
+                // closing while request bytes are unread makes Windows reset
+                // the connection (os error 10053) and macOS can drop the
+                // body, which the client reports as a failed or short download.
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    match reader.read_line(&mut line) {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) if line == "\r\n" || line == "\n" => break,
+                        Ok(_) => {}
+                    }
+                }
                 let head = format!("HTTP/1.1 200 OK\r\n{clen}Connection: close\r\n\r\n");
                 let mut out = Vec::new();
                 out.extend_from_slice(head.as_bytes());
                 out.extend_from_slice(body);
                 let _ = stream.write_all(&out);
+                let _ = stream.flush();
+                // Close our side cleanly so the client sees a normal end of body.
+                let _ = stream.shutdown(Shutdown::Write);
             }
         });
         format!("http://{addr}/")

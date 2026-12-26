@@ -146,7 +146,10 @@ pub fn scan(downloads: &Path) -> Vec<Entry> {
             .metadata()
             .and_then(|m| m.modified())
             .unwrap_or(UNIX_EPOCH);
-        mb.cmp(&ma)
+        // Newest first; equal timestamps (coarse filesystem clocks, files
+        // written in the same instant) fall back to the name so the order is
+        // stable across runs and platforms.
+        mb.cmp(&ma).then_with(|| a.name.cmp(&b.name))
     });
     entries
 }
@@ -181,6 +184,33 @@ mod tests {
         let entries = scan(&dir);
         let got: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(got, vec!["aaa-by-artist.png", "zzz-by-unknown.jpg"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Files with identical modification times must still come out in a stable
+    /// order (CI filesystems have coarse clocks, so ties are common).
+    #[test]
+    fn scan_orders_equal_timestamps_by_name() {
+        let dir = temp_downloads("ties");
+        let stamp = std::time::SystemTime::now();
+        for name in [
+            "zzz-by-unknown.jpg",
+            "mmm-by-someone.jpg",
+            "aaa-by-artist.png",
+        ] {
+            let file = std::fs::File::create(dir.join(name)).unwrap();
+            file.set_modified(stamp).unwrap();
+        }
+        let entries = scan(&dir);
+        let got: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            got,
+            vec![
+                "aaa-by-artist.png",
+                "mmm-by-someone.jpg",
+                "zzz-by-unknown.jpg"
+            ]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

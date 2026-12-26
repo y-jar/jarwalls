@@ -1,5 +1,5 @@
 productName = "jarwalls"
-version = "0.1.0"
+version = "0.1.1"
 identifier = "io.github.y-jar.jarwalls"
 binaries = ["jarwalls"]
 description = "A wallhaven.cc browser with tag filters, downloads, and share commands"
