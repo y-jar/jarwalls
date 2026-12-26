@@ -29,6 +29,16 @@ jobs:
         run: cargo build --release
       - name: install cargo-packager
         run: cargo install cargo-packager --locked
+      # cargo-packager downloads AppRun with mode 0764, and the runner's umask
+      # turns the copy inside the AppDir into 0744. appimagetool refuses an
+      # AppRun that other users cannot execute. cargo-packager only downloads
+      # files that are missing, so seed AppRun with the right mode first.
+      - name: seed AppRun with mode 0755
+        run: |
+          mkdir -p "$HOME/.cache/.cargo-packager/AppImage"
+          curl -fsSL -o "$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64" \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          chmod 755 "$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64"
       - name: package appimage and deb
         run: cargo packager --release --formats appimage,deb
       - uses: DeterminateSystems/nix-installer-action@v16
@@ -91,7 +101,13 @@ jobs:
           Copy-Item LICENSE dist/portable/
           Compress-Archive -Path dist/portable/* -DestinationPath "dist/jarwalls-$v-x86_64-windows.zip"
           Remove-Item -Recurse -Force dist/portable
-          Get-FileHash dist/* | ForEach-Object { "$($_.Hash.ToLower())  $($_.Path | Split-Path -Leaf)" } | Out-File -FilePath dist/SHA256SUMS -Encoding ascii
+          # Hash everything into a variable first: `Get-FileHash dist/* | Out-File dist/SHA256SUMS`
+          # creates SHA256SUMS while the glob is still being read, which locks the file.
+          $sums = Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS' } | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          $sums | Out-File -FilePath dist/SHA256SUMS -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: artifacts-windows
@@ -99,6 +115,7 @@ jobs:
 
   macos:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: macos-15
@@ -128,13 +145,14 @@ jobs:
         run: cargo packager --release --formats app,dmg
       - name: ad-hoc sign
         run: |
-          APP=$(ls packaging/out/*.app | head -1)
+          APP=$(find packaging/out -maxdepth 1 -name '*.app' -type d | head -1)
+          test -n "$APP" || { echo "no .app bundle found in packaging/out" >&2; ls -la packaging/out; exit 1; }
           codesign --force --deep --sign - "$APP"
       - name: assemble artifacts
         run: |
           mkdir -p dist
-          APP=$(ls packaging/out/*.app | head -1)
-          DMG=$(ls packaging/out/*.dmg | head -1)
+          APP=$(find packaging/out -maxdepth 1 -name '*.app' -type d | head -1)
+          DMG=$(find packaging/out -maxdepth 1 -name '*.dmg' -type f | head -1)
           ditto -c -k --keepParent "$APP" "dist/jarwalls-$VERSION-${{ matrix.arch }}.app.zip"
           mv "$DMG" "dist/jarwalls-$VERSION-${{ matrix.arch }}.dmg"
           (cd dist && shasum -a 256 * > SHA256SUMS)
