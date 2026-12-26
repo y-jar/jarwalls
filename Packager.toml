@@ -3,7 +3,7 @@
 # ("Couldn't detect a valid configuration file").
 name = "jarwalls"
 productName = "jarwalls"
-version = "0.1.3"
+version = "0.1.5"
 identifier = "io.github.y-jar.jarwalls"
 binaries = [{ path = "jarwalls", main = true }]
 description = "A wallhaven.cc browser with tag filters, downloads, and share commands"
