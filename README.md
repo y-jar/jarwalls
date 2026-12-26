@@ -63,21 +63,38 @@ Or use the prebuilt AppImage (`x86_64-linux` only):
 Choosing `variant = "binary"` on anything other than `x86_64-linux` fails
 evaluation with an explicit assertion.
 
-### Binary package hashes
+### Releasing and binary package hashes
+
+Two commands cover a release. Both only edit files; they never commit, tag or
+push. `nix run .#help` prints the whole guide. Flags go after the `--`.
+
+```sh
+nix run .#update -- tag patch   # bump the version in every file
+                                # (or: tag minor | tag major | tag 0.2.0)
+```
+
+then, as that command prints:
+
+1. Check and commit: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`,
+   then `git commit -am "release: v<version>"`.
+2. `git push origin main`.
+3. `git tag v<version> && git push origin v<version>`. The tag must equal the
+   `Cargo.toml` version, or the Release workflow stops.
+4. Wait for the Release workflow. It builds every platform and publishes the
+   release itself.
+5. Refresh the hash the flake pins, then commit and push it:
+
+```sh
+nix run .#update -- hash        # latest published release (or: hash 0.2.0)
+git commit -am "nix: release hash v<version>" && git push origin main
+```
 
 `jarwalls-bin` downloads the release AppImage using the version and hash in
 `nix/release.nix`. The file ships with a placeholder hash; building the binary
-package before the first release fails with instructions. After a release has
-published its artifacts, run from the repo root:
-
-```text
-nix run .#update-release -- v0.2.0
-```
-
-The helper downloads the tagged AppImage, computes its SRI hash, and rewrites
-`nix/release.nix` in place. Review and commit the diff manually. A release
-tag's own `-bin` package is not self-consistent; `-bin` follows the latest
-`release.nix` on the main branch.
+package before the first release fails with instructions. `update hash`
+downloads the tagged AppImage, computes its SRI hash, and rewrites
+`nix/release.nix` in place. A release tag's own `-bin` package is not
+self-consistent; `-bin` follows the latest `release.nix` on the main branch.
 
 ## Release artifacts
 

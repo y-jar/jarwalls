@@ -908,7 +908,9 @@ The flake provides:
   It is exported only on x86_64-linux and is not part of `checks` until a real
   release exists.
 - `devShells.<system>.default`: Rust toolchain and GUI libraries.
-- `apps.<system>.update-release`: the hash update helper.
+- `apps.<system>.update`: release helpers, `nix run .#update -- tag <version|patch|minor|major>`
+  (bumps the version files) and `-- hash [version]` (refreshes `nix/release.nix`).
+- `apps.<system>.help`: prints the start and release guide (`nix run .#help`).
 - `nixosModules.jarwalls` and `homeManagerModules.jarwalls`: install modules.
 
 Both modules expose `programs.jarwalls.enable` and
@@ -927,12 +929,19 @@ pointing at the update helper while the sentinel is in place.
 After a release publishes its artifacts, run from the repo root:
 
 ```text
-nix run .#update-release -- v0.2.0
+nix run .#update -- hash 0.2.0
 ```
 
 The helper downloads the tagged AppImage, computes its SRI hash, and rewrites
 `nix/release.nix` in place. It does not commit, push, or open a pull request;
 the resulting diff is reviewed and committed manually.
+
+`nix run .#update -- tag <version|patch|minor|major>` is the step before the
+tag: it sets the version in `Cargo.toml`, `Cargo.lock`, `Packager.toml` and
+`packaging/nfpm.yaml`, refuses unless the tree is clean on `main`, the version
+is higher and the tag is new (locally and on origin), and prints the remaining
+steps. It never commits, tags or pushes, so the tag always matches the version
+that the Release workflow checks.
 
 Hash maintenance is intentionally manual-only. A release tag's own `-bin`
 package is not self-consistent; `-bin` follows the latest `release.nix` on

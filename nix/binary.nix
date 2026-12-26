@@ -7,8 +7,9 @@ in
 if release.hash == sentinel then
   pkgs.runCommand "jarwalls-bin-unreleased" { } ''
     echo "jarwalls-bin has no release hash yet." >&2
-    echo "After a release publishes its artifacts, run from the repo root:" >&2
-    echo "  nix run .#update-release -- v${release.version}" >&2
+    echo "After the Release workflow publishes its artifacts, run from the repo root:" >&2
+    echo "  nix run .#update -- hash" >&2
+    echo "(see: nix run .#help)" >&2
     exit 1
   ''
 else

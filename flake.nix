@@ -71,20 +71,41 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          updateRelease = pkgs.writeShellApplication {
-            name = "update-release";
-            runtimeInputs = with pkgs; [
-              curl
-              nix
-              coreutils
-            ];
-            text = builtins.readFile ./nix/update-release.sh;
+          runtimeInputs = with pkgs; [
+            curl
+            nix
+            coreutils
+            gnused
+            gawk
+            gnugrep
+            git
+          ];
+          helpText = pkgs.writeText "jarwalls-help.txt" (builtins.readFile ./nix/help.txt);
+          update = pkgs.writeShellApplication {
+            name = "update";
+            inherit runtimeInputs;
+            text = ''
+              export UPDATE_TAG_SCRIPT=${./nix/update-tag.sh}
+              export UPDATE_HASH_SCRIPT=${./nix/update-hash.sh}
+              export HELP_TEXT=${helpText}
+              ${builtins.readFile ./nix/update.sh}
+            '';
+          };
+          help = pkgs.writeShellApplication {
+            name = "help";
+            text = "cat ${helpText}";
           };
         in
         {
-          update-release = {
+          # `nix run .#update -- tag patch` / `-- hash` / `-- help`
+          update = {
             type = "app";
-            program = "${updateRelease}/bin/update-release";
+            program = "${update}/bin/update";
+          };
+          # `nix run .#help`
+          help = {
+            type = "app";
+            program = "${help}/bin/help";
           };
         }
       );
