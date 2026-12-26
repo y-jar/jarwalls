@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=jarwalls
+Comment=A wallhaven.cc browser with tag filters, downloads, and share commands
+Exec=jarwalls
+Icon=jarwalls
+Terminal=false
+Type=Application
+Categories=Graphics;Viewer;

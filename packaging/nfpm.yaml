@@ -1,0 +1,26 @@
+name: jarwalls
+arch: amd64
+platform: linux
+version: 0.1.0
+section: utils
+priority: optional
+maintainer: y-jar
+description: A wallhaven.cc browser with tag filters, downloads, and share commands
+vendor: y-jar
+homepage: https://github.com/y-jar/jarwalls
+license: MIT
+contents:
+  - src: target/release/jarwalls
+    dst: /usr/bin/jarwalls
+  - src: packaging/jarwalls.desktop
+    dst: /usr/share/applications/jarwalls.desktop
+  - src: packaging/icons/128x128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/jarwalls.png
+  - src: packaging/icons/512x512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/jarwalls.png
+depends:
+  - libX11
+  - libxcb
+  - libxkbcommon
+  - wayland
+  - mesa-libGL

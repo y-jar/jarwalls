@@ -1,0 +1,33 @@
+[package]
+name = "jarwalls"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "A wallhaven.cc browser with tag filters, downloads, and share commands"
+
+[dependencies]
+eframe = { version = "0.33", default-features = false, features = [
+  "glow",
+  "wayland",
+  "x11",
+  "default_fonts",
+] }
+egui = "0.33"
+ureq = { version = "2.12", features = ["tls", "gzip", "brotli"] }
+scraper = "0.29"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+url = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+directories = "6"
+unicode-normalization = "0.1"
+open = "5"
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+rfd = { version = "0.18", default-features = false }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

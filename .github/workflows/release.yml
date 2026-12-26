@@ -1,0 +1,164 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: verify tag matches version
+        run: |
+          VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
+          test "v$VERSION" = "$GITHUB_REF_NAME"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: bump packaging versions
+        run: |
+          sed -i "s/^version = .*/version = \"$VERSION\"/" Packager.toml
+          sed -i "s/^version: .*/version: $VERSION/" packaging/nfpm.yaml
+      - name: tests
+        run: cargo test
+      - name: build
+        run: cargo build --release
+      - name: install cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: package appimage and deb
+        run: cargo packager --release --formats appimage,deb
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - name: package rpm
+        run: nix run .#nfpm -- package --packager rpm --target packaging/rpmout
+      - name: assemble artifacts
+        run: |
+          mkdir -p dist
+          APPIMAGE=$(ls packaging/out/*.AppImage | head -1)
+          DEB=$(ls packaging/out/*.deb | head -1)
+          RPM=$(ls packaging/rpmout/*.rpm | head -1)
+          mv "$APPIMAGE" "dist/jarwalls-$VERSION-x86_64.AppImage"
+          mv "$DEB" "dist/jarwalls-$VERSION-x86_64.deb"
+          mv "$RPM" "dist/jarwalls-$VERSION-x86_64.rpm"
+          mkdir -p dist/tar && cp target/release/jarwalls packaging/jarwalls.desktop dist/tar/
+          tar -czf "dist/jarwalls-$VERSION-x86_64.tar.gz" -C dist/tar .
+          rm -rf dist/tar
+          (cd dist && sha256sum * > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-linux
+          path: dist/
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: verify tag matches version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "$env:GITHUB_REF_NAME") { throw "tag does not match version" }
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: bump packaging version
+        shell: pwsh
+        run: |
+          $v = $env:VERSION
+          (Get-Content Packager.toml) -replace '^version = .*', ('version = "' + $v + '"') | Set-Content Packager.toml
+      - name: tests
+        run: cargo test
+      - name: build
+        run: cargo build --release
+      - name: install cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: package installer
+        run: cargo packager --release --formats nsis
+      - name: assemble artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $v = $env:VERSION
+          $setup = Get-ChildItem packaging/out -Filter *.exe | Select-Object -First 1
+          Copy-Item $setup.FullName "dist/jarwalls-$v-x86_64-setup.exe"
+          New-Item -ItemType Directory -Force dist/portable | Out-Null
+          Copy-Item target/release/jarwalls.exe dist/portable/
+          Copy-Item LICENSE dist/portable/
+          Compress-Archive -Path dist/portable/* -DestinationPath "dist/jarwalls-$v-x86_64-windows.zip"
+          Remove-Item -Recurse -Force dist/portable
+          Get-FileHash dist/* | ForEach-Object { "$($_.Hash.ToLower())  $($_.Path | Split-Path -Leaf)" } | Out-File -FilePath dist/SHA256SUMS -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-windows
+          path: dist/
+
+  macos:
+    strategy:
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: verify tag matches version
+        run: |
+          VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
+          test "v$VERSION" = "$GITHUB_REF_NAME"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: bump packaging version
+        run: |
+          sed -i.bak "s/^version = .*/version = \"$VERSION\"/" Packager.toml && rm Packager.toml.bak
+      - name: tests
+        run: cargo test
+      - name: build
+        run: cargo build --release
+      - name: install cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: package app and dmg
+        run: cargo packager --release --formats app,dmg
+      - name: ad-hoc sign
+        run: |
+          APP=$(ls packaging/out/*.app | head -1)
+          codesign --force --deep --sign - "$APP"
+      - name: assemble artifacts
+        run: |
+          mkdir -p dist
+          APP=$(ls packaging/out/*.app | head -1)
+          DMG=$(ls packaging/out/*.dmg | head -1)
+          ditto -c -k --keepParent "$APP" "dist/jarwalls-$VERSION-${{ matrix.arch }}.app.zip"
+          mv "$DMG" "dist/jarwalls-$VERSION-${{ matrix.arch }}.dmg"
+          (cd dist && shasum -a 256 * > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-macos-${{ matrix.arch }}
+          path: dist/
+
+  publish:
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: artifacts-*
+          path: artifacts
+          merge-multiple: true
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=$(cat <<'EOF'
+          Unsigned builds:
+          - macOS: right-click the app and choose Open the first time, or run `xattr -dr com.apple.quarantine <app path>`.
+          - Windows: SmartScreen warns on first run.
+          EOF
+          )
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$NOTES"
+          gh release upload "$GITHUB_REF_NAME" artifacts/*
