@@ -1,7 +1,11 @@
+# `name` is set explicitly: cargo-packager 0.11.8 otherwise tries to detect it
+# by chdir-ing into this file, fails with ENOTDIR and silently drops the config
+# ("Couldn't detect a valid configuration file").
+name = "jarwalls"
 productName = "jarwalls"
-version = "0.1.1"
+version = "0.1.2"
 identifier = "io.github.y-jar.jarwalls"
-binaries = ["jarwalls"]
+binaries = [{ path = "jarwalls", main = true }]
 description = "A wallhaven.cc browser with tag filters, downloads, and share commands"
 homepage = "https://github.com/y-jar/jarwalls"
 publisher = "y-jar"
@@ -17,6 +21,7 @@ icons = [
   "packaging/icons/icon.ico",
 ]
 outDir = "packaging/out"
+binariesDir = "target/release"
 
 [deb]
 depends = ["libc6", "libx11-6", "libxkbcommon0", "libwayland-client0", "libgl1", "libegl1"]

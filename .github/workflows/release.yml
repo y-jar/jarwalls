@@ -33,7 +33,9 @@ jobs:
         run: cargo packager --release --formats appimage,deb
       - uses: DeterminateSystems/nix-installer-action@v16
       - name: package rpm
-        run: nix run .#nfpm -- package --packager rpm --target packaging/rpmout
+        run: |
+          mkdir -p packaging/rpmout
+          nix run .#nfpm -- package -f packaging/nfpm.yaml --packager rpm --target packaging/rpmout/
       - name: assemble artifacts
         run: |
           mkdir -p dist
