@@ -170,15 +170,25 @@ jobs:
           pattern: artifacts-*
           path: artifacts
           merge-multiple: true
+      - name: combine checksums
+        run: |
+          # Each platform job uploads its own SHA256SUMS; merging the artifacts
+          # lets them overwrite one another, so rebuild one file from the real
+          # release assets instead.
+          cd artifacts
+          rm -f SHA256SUMS
+          sha256sum -- * | sort -k2 > SHA256SUMS
+          sha256sum --check SHA256SUMS
       - name: publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          # No checkout in this job, so `gh` needs GH_REPO to know the repository.
           NOTES=$(cat <<'EOF'
           Unsigned builds:
           - macOS: right-click the app and choose Open the first time, or run `xattr -dr com.apple.quarantine <app path>`.
           - Windows: SmartScreen warns on first run.
           EOF
           )
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$NOTES"
-          gh release upload "$GITHUB_REF_NAME" artifacts/*
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$NOTES" artifacts/*
